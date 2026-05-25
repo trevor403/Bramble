@@ -922,6 +922,15 @@ static void sio_write32(uint32_t offset, uint32_t val) {
         return;
     }
 
+    /* GPIO offsets in SIO space — mirror the read path's delegation so that
+     * SIO_GPIO_OUT/OE/SET/CLR/XOR writes actually reach the GPIO model.
+     * 0x04-0x2C = GPIO bank 0, 0x30-0x4C = GPIO_HI (QSPI). */
+    if ((offset >= SIO_GPIO_IN_OFFSET && offset <= 0x2C) ||
+        (offset >= 0x30 && offset <= 0x4C)) {
+        gpio_write32(SIO_BASE + offset, val);
+        return;
+    }
+
     switch (offset) {
     case SIO_FIFO_ST_OFFSET:
         sio_fifo_sticky[core_id] &= ~(val & (SIO_FIFO_ST_ROE | SIO_FIFO_ST_WOF));

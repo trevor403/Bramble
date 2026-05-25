@@ -4,6 +4,7 @@
 #include "emulator.h"
 #include "nvic.h"
 #include "devtools.h"
+#include "remote.h"
 
 /* Helper: trace GPIO changes via VCD when gpio_out is modified */
 static inline void gpio_trace_changes(uint32_t old_val, uint32_t new_val) {
@@ -99,6 +100,8 @@ static void gpio_detect_events(uint32_t old_pins, uint32_t new_pins) {
                 /* Falling edge */
                 gpio_state.intr[reg] |= (GPIO_INTR_EDGE_LOW << shift);
             }
+            /* Notify external bridge of effective pin value change */
+            remote_notify_pin((uint8_t)pin, (uint8_t)new_val);
         }
     }
 

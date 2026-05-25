@@ -47,6 +47,7 @@ set(EMU_SOURCES
     src/rtc.c
     src/netbridge.c
     src/wire.c
+    src/remote.c
     src/storage.c
     src/sdcard.c
     src/emmc.c
@@ -54,6 +55,7 @@ set(EMU_SOURCES
     src/fuse_mount.c
     src/w5500.c
     src/bme280.c
+    src/pca9557.c
     src/corepool.c
     src/cyw43.c
     src/tapif.c

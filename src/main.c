@@ -59,6 +59,8 @@ typedef enum { ARCH_M0PLUS, ARCH_RV32, ARCH_M33 } arch_t;
 #include "fuse_mount.h"
 #include "corepool.h"
 #include "cyw43.h"
+#include "pca9557.h"
+#include "remote.h"
 
 
 int any_core_running(void);
@@ -267,6 +269,12 @@ static void attach_spi_devices(sdcard_t *sdcard, const char *sdcard_path, int sd
     }
 }
 
+static void attach_i2c_devices(pca9557_t *pca9557) {
+    i2c_attach_device(0, PCA9557_I2C_ADDRESS,
+                      pca9557_i2c_write, pca9557_i2c_read,
+                      pca9557_i2c_start, pca9557_i2c_stop, pca9557);
+}
+
 static void reset_runtime_peripherals(const char *tap_name) {
     gpio_init();
     timer_init();
@@ -296,13 +304,15 @@ static void reset_runtime_peripherals(const char *tap_name) {
 
 static void reboot_from_watchdog(const char *tap_name,
                                  sdcard_t *sdcard, const char *sdcard_path, int sdcard_spi,
-                                 emmc_t *emmc_dev, const char *emmc_path, int emmc_spi) {
+                                 emmc_t *emmc_dev, const char *emmc_path, int emmc_spi,
+                                 pca9557_t *pca9557) {
     fprintf(stderr, "[Watchdog] Reboot triggered\n");
     watchdog_reboot_pending = 0;
     clocks_state.wdog_ctrl &= ~(1u << 31);
 
     reset_runtime_peripherals(tap_name);
     attach_spi_devices(sdcard, sdcard_path, sdcard_spi, emmc_dev, emmc_path, emmc_spi);
+    attach_i2c_devices(pca9557);
 
     /* dual_core_init resets num_active_cores to 1 and clears Core 1 bootrom
      * state. Firmware must re-launch Core 1 through the FIFO protocol. */
@@ -352,6 +362,10 @@ int main(int argc, char **argv) {
         fprintf(stderr, "  -wire-uart0 <path>          Wire UART0 to peer via Unix socket\n");
         fprintf(stderr, "  -wire-uart1 <path>          Wire UART1 to peer via Unix socket\n");
         fprintf(stderr, "  -wire-gpio <path>           Wire GPIO pins to peer via Unix socket\n");
+        fprintf(stderr, "\nRemote Bridge (text-protocol GPIO I/O over Unix socket):\n");
+        fprintf(stderr, "  -remote <path>              Connect to an existing Unix domain socket peer\n");
+        fprintf(stderr, "  -remote-wait                Block until peer is available at startup (with -remote)\n");
+        fprintf(stderr, "  -remote-reconnect           Auto-reconnect if peer drops (with -remote)\n");
         fprintf(stderr, "\nWiFi (Pico W):\n");
         fprintf(stderr, "  -wifi                       Enable CYW43 WiFi chip emulation\n");
         fprintf(stderr, "  -tap <ifname>               Bridge WiFi to TAP interface (implies -wifi, sudo)\n");
@@ -423,6 +437,10 @@ int main(int argc, char **argv) {
     int thread_quantum_set = 0;
     static sdcard_t sdcard;
     static emmc_t emmc_dev;
+    static pca9557_t pca9557;
+    const char *remote_cli_path = NULL;
+    int remote_cli_wait = 0;
+    int remote_cli_reconnect = 0;
 
     for (int i = 2; i < argc; i++) {
         if (strcmp(argv[i], "-debug") == 0) {
@@ -555,6 +573,14 @@ int main(int argc, char **argv) {
             if (i + 1 < argc) {
                 wire_add_link(argv[++i], WIRE_MSG_GPIO_PIN, 0);
             }
+        } else if (strcmp(argv[i], "-remote") == 0) {
+            if (i + 1 < argc) {
+                remote_cli_path = argv[++i];
+            }
+        } else if (strcmp(argv[i], "-remote-wait") == 0) {
+            remote_cli_wait = 1;
+        } else if (strcmp(argv[i], "-remote-reconnect") == 0) {
+            remote_cli_reconnect = 1;
         } else if (strcmp(argv[i], "-wifi") == 0) {
             cyw43.enabled = 1;
         } else if (strcmp(argv[i], "-tap") == 0) {
@@ -913,6 +939,12 @@ skip_fuse:
         return EXIT_FAILURE;
     }
 
+    /* Remote text-protocol GPIO bridge initialization */
+    if (remote_cli_path) {
+        remote_configure(remote_cli_path, remote_cli_wait, remote_cli_reconnect);
+        remote_init();
+    }
+
     /* SD card initialization */
     if (sdcard_path) {
         if (sdcard_init(&sdcard, sdcard_path, sdcard_size) < 0) {
@@ -934,6 +966,12 @@ skip_fuse:
     }
 
     attach_spi_devices(&sdcard, sdcard_path, sdcard_spi, &emmc_dev, emmc_path, emmc_spi);
+
+    pca9557_init(&pca9557);
+    attach_i2c_devices(&pca9557);
+    remote_attach_expander(&pca9557);
+    fprintf(stderr, "[Init] PCA9557 I/O expander on I2C0 addr 0x%02X\n",
+            PCA9557_I2C_ADDRESS);
 
     fprintf(stderr,"[Boot] Starting Core 0 from flash...\n");
     cpu_reset_core(CORE0);
@@ -1162,6 +1200,7 @@ skip_fuse:
             if ((step_count & 0x3FF) == 0) {
                 net_bridge_poll();
                 wire_poll();
+                remote_poll();
             }
 
             /* Timeout and semihosting */
@@ -1213,6 +1252,7 @@ skip_fuse:
             corepool_lock();
             net_bridge_poll();
             wire_poll();
+            remote_poll();
             cyw43_tap_poll();
             corepool_unlock();
 
@@ -1227,7 +1267,7 @@ skip_fuse:
             if (watchdog_reboot_pending) {
                 corepool_stop_threads();
                 reboot_from_watchdog(tap_name, &sdcard, sdcard_path, sdcard_spi,
-                                     &emmc_dev, emmc_path, emmc_spi);
+                                     &emmc_dev, emmc_path, emmc_spi, &pca9557);
                 corepool_start_threads();
             }
 
@@ -1311,6 +1351,7 @@ skip_fuse:
             if ((step_count & 0x3FF) == 0) {
                 net_bridge_poll();
                 wire_poll();
+                remote_poll();
                 cyw43_tap_poll();
             }
 
@@ -1341,7 +1382,7 @@ skip_fuse:
             /* Watchdog reboot: reset all cores and re-start from flash */
             if (watchdog_reboot_pending) {
                 reboot_from_watchdog(tap_name, &sdcard, sdcard_path, sdcard_spi,
-                                     &emmc_dev, emmc_path, emmc_spi);
+                                     &emmc_dev, emmc_path, emmc_spi, &pca9557);
                 instruction_count = 0;
                 step_count = 0;
                 continue;
@@ -1379,6 +1420,7 @@ skip_fuse:
 
     net_bridge_cleanup();
     wire_cleanup();
+    remote_cleanup();
     cyw43_tap_close();
 
     /* Unmount FUSE filesystem */
