@@ -71,6 +71,9 @@ typedef struct {
     uint32_t proc0_inte[6];  /* Interrupt enable for processor 0 */
     uint32_t proc0_intf[6];  /* Interrupt force for processor 0 */
     uint32_t proc0_ints[6];  /* Interrupt status for processor 0 */
+    uint32_t proc1_inte[6];  /* Interrupt enable for processor 1 */
+    uint32_t proc1_intf[6];  /* Interrupt force for processor 1 */
+    uint32_t proc1_ints[6];  /* Interrupt status for processor 1 */
 
     /* Pad control registers */
     uint32_t pads[NUM_GPIO_PINS];

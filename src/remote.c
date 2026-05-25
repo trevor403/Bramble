@@ -278,9 +278,11 @@ static void handle_command(char *line) {
             remote_send_line("ERR usage: SET <pin> <0|1>");
             return;
         }
+        fprintf(stderr, "[Remote] incoming %s: SET pin %d to %d\n", remote_state.path, pin, value);
         apply_set_pin(pin, value);
         char buf[32];
         snprintf(buf, sizeof(buf), "OK SET %d %d", pin, value);
+        fprintf(stderr, "[Remote] outgoing %s: %s\n", remote_state.path, buf);
         remote_send_line(buf);
         return;
     }
@@ -291,9 +293,11 @@ static void handle_command(char *line) {
             remote_send_line("ERR usage: GET <pin>");
             return;
         }
+        fprintf(stderr, "[Remote] incoming %s: GET pin %d\n", remote_state.path, pin);
         char buf[32];
         snprintf(buf, sizeof(buf), "PIN %d %u", pin,
                  (unsigned)effective_pin_value(pin));
+        fprintf(stderr, "[Remote] outgoing %s: %s\n", remote_state.path, buf);
         remote_send_line(buf);
         return;
     }

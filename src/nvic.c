@@ -513,3 +513,11 @@ void nvic_signal_irq(uint32_t irq) {
         corepool_wake_cores();
     }
 }
+
+/* Signal an interrupt to a specific core's NVIC only */
+void nvic_signal_irq_core(int core_id, uint32_t irq) {
+    if (irq < NUM_EXTERNAL_IRQS && (unsigned)core_id < 2) {
+        nvic_states[core_id].pending |= (1 << irq);
+        corepool_wake_cores();
+    }
+}

@@ -41,17 +41,19 @@ void gpio_reset(void) {
     gpio_state.gpio_in = 0x00000000;
 }
 
-/* Recompute INTS and signal NVIC if any interrupt is active */
+/* Recompute INTS and signal each core's NVIC independently */
 static void gpio_check_irq(void) {
-    uint32_t any_active = 0;
+    uint32_t active0 = 0, active1 = 0;
     for (int i = 0; i < 4; i++) {
         gpio_state.proc0_ints[i] = (gpio_state.intr[i] | gpio_state.proc0_intf[i])
                                     & gpio_state.proc0_inte[i];
-        any_active |= gpio_state.proc0_ints[i];
+        gpio_state.proc1_ints[i] = (gpio_state.intr[i] | gpio_state.proc1_intf[i])
+                                    & gpio_state.proc1_inte[i];
+        active0 |= gpio_state.proc0_ints[i];
+        active1 |= gpio_state.proc1_ints[i];
     }
-    if (any_active) {
-        nvic_signal_irq(IRQ_IO_IRQ_BANK0);
-    }
+    if (active0) nvic_signal_irq_core(0, IRQ_IO_IRQ_BANK0);
+    if (active1) nvic_signal_irq_core(1, IRQ_IO_IRQ_BANK0);
 }
 
 /*
@@ -93,6 +95,8 @@ static void gpio_detect_events(uint32_t old_pins, uint32_t new_pins) {
             int bit = pin % 8;
             uint32_t shift = bit * 4;
             int new_val = (new_pins >> pin) & 1;
+            //print
+            fprintf(stderr, "[GPIO] Pin %d changed to %d\n", pin, new_val);
             if (new_val) {
                 /* Rising edge */
                 gpio_state.intr[reg] |= (GPIO_INTR_EDGE_HIGH << shift);
@@ -173,6 +177,9 @@ uint32_t gpio_read32(uint32_t addr) {
             else if (offset < 8)             return gpio_state.proc0_inte[offset - 4];
             else if (offset < 12)            return gpio_state.proc0_intf[offset - 8];
             else if (offset < 16)            return gpio_state.proc0_ints[offset - 12];
+            else if (offset < 20)            return gpio_state.proc1_inte[offset - 16];
+            else if (offset < 24)            return gpio_state.proc1_intf[offset - 20];
+            else if (offset < 28)            return gpio_state.proc1_ints[offset - 24];
         }
     }
 
@@ -311,8 +318,14 @@ void gpio_write32(uint32_t addr, uint32_t val) {
                 reg_ptr = &gpio_state.proc0_inte[offset - 4];
             } else if (offset >= 8 && offset < 12) {
                 reg_ptr = &gpio_state.proc0_intf[offset - 8];
+            } else if (offset >= 16 && offset < 20) {
+                reg_ptr = &gpio_state.proc1_inte[offset - 16];
+            } else if (offset >= 20 && offset < 24) {
+                reg_ptr = &gpio_state.proc1_intf[offset - 20];
+            } else {
+                fprintf(stderr, "Warning: Write to unknown GPIO interrupt register at 0x%08X\n", addr);
             }
-            /* INTS is read-only */
+            /* PROC0_INTS (offsets 12–15) and PROC1_INTS (offsets 24–27) are read-only */
 
             if (reg_ptr) {
                 switch (irq_alias) {
