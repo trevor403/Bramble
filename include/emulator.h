@@ -31,8 +31,8 @@
 #define FLASH_SIZE_2MB  (2 * 1024 * 1024)    /* RP2040: 2 MB XIP flash */
 #define FLASH_SIZE_4MB  (4 * 1024 * 1024)    /* RP2350: 4 MB XIP flash (Pico 2 default) */
 #define FLASH_SIZE_16MB (16 * 1024 * 1024)   /* RP2350: 16 MB max */
-#define FLASH_SIZE_MAX  FLASH_SIZE_4MB       /* Max static allocation */
-#define FLASH_SIZE      FLASH_SIZE_2MB       /* Default (RP2040 compat) */
+#define FLASH_SIZE_MAX  FLASH_SIZE_16MB      /* Max static allocation */
+#define FLASH_SIZE      FLASH_SIZE_16MB      /* Default (RP2040 compat) */
 #define RAM_BASE        0x20000000
 #define RAM_SIZE        (264 * 1024)         /* 264 KB on-chip SRAM */
 #define RAM_TOP         (RAM_BASE + RAM_SIZE)

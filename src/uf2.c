@@ -76,9 +76,9 @@ int load_uf2(const char *filename) {
         blocks_total++;
 
         /* DEBUG: Print block info */
-        fprintf(stderr, "[LOADER] Block %d: magic0=0x%08X magic1=0x%08X target=0x%08X size=%u\n",
-               blocks_total, block.magic_start0, block.magic_start1,
-               block.target_addr, block.payload_size);
+        // fprintf(stderr, "[LOADER] Block %d: magic0=0x%08X magic1=0x%08X target=0x%08X size=%u\n",
+        //        blocks_total, block.magic_start0, block.magic_start1,
+        //        block.target_addr, block.payload_size);
 
         if (block.payload_size > 0) {
             uint32_t w0, w1, w2, w3;
@@ -86,8 +86,8 @@ int load_uf2(const char *filename) {
             memcpy(&w1, &block.data[4], 4);
             memcpy(&w2, &block.data[8], 4);
             memcpy(&w3, &block.data[12], 4);
-            fprintf(stderr, "[LOADER] First 16 bytes of payload: %08X %08X %08X %08X\n",
-                   w0, w1, w2, w3);
+            // fprintf(stderr, "[LOADER] First 16 bytes of payload: %08X %08X %08X %08X\n",
+            //        w0, w1, w2, w3);
         }
 
         /* Validate ALL UF2 magic numbers */
@@ -134,7 +134,7 @@ int load_uf2(const char *filename) {
         if (block.payload_size >= 4) {
             uint32_t verify;
             memcpy(&verify, &cpu.flash[offset], 4);
-            fprintf(stderr, "[LOADER] Wrote to flash[0x%08X] = 0x%08X\n", offset, verify);
+            // fprintf(stderr, "[LOADER] Wrote to flash[0x%08X] = 0x%08X\n", offset, verify);
         }
     }
 

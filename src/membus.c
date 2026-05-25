@@ -898,12 +898,15 @@ static uint32_t sio_spinlock_state_bitmap(void) {
 }
 
 static uint32_t sio_fifo_status(int core_id) {
+    int other_core = (core_id == CORE0) ? CORE1 : CORE0;
     uint32_t status = sio_fifo_sticky[core_id];
 
+    /* VLD: RX FIFO (data sent by other core, readable by this core) is not empty */
     if (!fifo_is_empty(core_id)) {
         status |= SIO_FIFO_ST_VLD;
     }
-    if (!fifo_is_full(core_id)) {
+    /* RDY: TX FIFO (data written by this core, queued for other core) is not full */
+    if (!fifo_is_full(other_core)) {
         status |= SIO_FIFO_ST_RDY;
     }
 
@@ -1126,6 +1129,12 @@ void mem_write32(uint32_t addr, uint32_t val) {
      * Aliases at +0x1000 (XOR), +0x2000 (SET), +0x3000 (CLR) used by hw_set_bits/hw_clear_bits. */
     if (gpio_bus_match(addr)) {
         gpio_write32(addr, val);
+        return;
+    }
+
+    /* ignore swclk and swd pad control writes, since they can be modified by the debugger and don't affect emulation */
+    if (addr == PADS_BANK0_BASE + 0x7C || addr == PADS_BANK0_BASE + 0x80) {
+        fprintf(stderr, "[MEM] Ignoring write to SWCLK/SWD pad control at 0x%08X\n", addr);
         return;
     }
 
@@ -1738,6 +1747,13 @@ uint16_t mem_read16(uint32_t addr) {
         return val;
     }
 
+    if (addr >= XIP_NOCACHE_NOALLOC && addr < XIP_NOCACHE_NOALLOC + FLASH_SIZE) {
+        uint32_t offset = addr - XIP_NOCACHE_NOALLOC;
+        uint16_t val;
+        memcpy(&val, &cpu.flash[offset], 2);
+        return val;
+    }
+
     /* XIP SRAM */
     if (addr >= XIP_SRAM_BASE && addr < XIP_SRAM_BASE + XIP_SRAM_SIZE) {
         uint32_t offset = addr - XIP_SRAM_BASE;
@@ -1790,6 +1806,13 @@ uint8_t mem_read8(uint32_t addr) {
 
     if (addr >= FLASH_BASE && addr < FLASH_BASE + FLASH_SIZE) {
         return cpu.flash[addr - FLASH_BASE];
+    }
+
+    if (addr >= XIP_NOCACHE_NOALLOC && addr < XIP_NOCACHE_NOALLOC + FLASH_SIZE) {
+        uint32_t offset = addr - XIP_NOCACHE_NOALLOC;
+        uint8_t val;
+        memcpy(&val, &cpu.flash[offset], 1);
+        return val;
     }
 
     /* XIP SRAM */

@@ -1485,8 +1485,14 @@ void dual_core_init(void) {
     memset(shared_ram, 0, sizeof(shared_ram));
 
     /* Reset Core 1 bootrom launch state machine */
-    core1_bootrom.waiting_for_launch = 0;
+    /* On real RP2040, Core 1's ROM immediately enters its launch-polling loop
+     * at boot and pushes a 0 to Core 0's FIFO to signal it is ready.
+     * Simulate that here so firmware can call multicore_launch_core1_raw
+     * (or multicore_launch_core1) directly without needing to call
+     * multicore_reset_core1 first to prime the bootrom state. */
+    core1_bootrom.waiting_for_launch = 1;
     core1_bootrom.launch_count = 0;
+    fifo_try_push(CORE0, 0);
 
     /* Initialize dispatch table if needed */
     if (!dispatch_initialized) {
