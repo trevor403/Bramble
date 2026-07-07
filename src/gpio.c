@@ -51,6 +51,12 @@ static void gpio_check_irq(void) {
                                     & gpio_state.proc1_inte[i];
         active0 |= gpio_state.proc0_ints[i];
         active1 |= gpio_state.proc1_ints[i];
+        if (active0) fprintf(stderr, "[GPIO] PROC0 active interrupts: 0x%X 0x%X 0x%X 0x%X\n",
+                gpio_state.proc0_ints[0], gpio_state.proc0_ints[1],
+                gpio_state.proc0_ints[2], gpio_state.proc0_ints[3]);
+        if (active1) fprintf(stderr, "[GPIO] PROC1 active interrupts: 0x%X 0x%X 0x%X 0x%X\n",
+                gpio_state.proc1_ints[0], gpio_state.proc1_ints[1],
+                gpio_state.proc1_ints[2], gpio_state.proc1_ints[3]);
     }
     if (active0) nvic_signal_irq_core(0, IRQ_IO_IRQ_BANK0);
     if (active1) nvic_signal_irq_core(1, IRQ_IO_IRQ_BANK0);
